@@ -1,6 +1,6 @@
 module github.com/kubestellar/kubeflex
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/fatih/color v1.18.0
