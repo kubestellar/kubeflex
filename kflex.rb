@@ -5,20 +5,20 @@
 class Kflex < Formula
   desc ""
   homepage "https://github.com/kubestellar/kubeflex"
-  version "0.9.7"
+  version "0.9.8"
 
   on_macos do
     if Hardware::CPU.intel?
-      url "https://github.com/kubestellar/kubeflex/releases/download/v0.9.7/kubeflex_0.9.7_darwin_amd64.tar.gz"
-      sha256 "3b5ae6301850f878733ca7ccdcd8071ec83940a5bc0eb06785a4dd67ef421d7a"
+      url "https://github.com/kubestellar/kubeflex/releases/download/v0.9.8/kubeflex_0.9.8_darwin_amd64.tar.gz"
+      sha256 "21f7750457281c0c1632a0f27e7335f56ee789cacc4c73cca5294793ef9300df"
 
       define_method(:install) do
         bin.install "bin/kflex"
       end
     end
     if Hardware::CPU.arm?
-      url "https://github.com/kubestellar/kubeflex/releases/download/v0.9.7/kubeflex_0.9.7_darwin_arm64.tar.gz"
-      sha256 "d6c4db5d6e9638a153fb715f876d23a476948de5ed9cdc365593ee302e76cc80"
+      url "https://github.com/kubestellar/kubeflex/releases/download/v0.9.8/kubeflex_0.9.8_darwin_arm64.tar.gz"
+      sha256 "24fc29c2b661f71afe90a473e1af487465ccca24f1de0ea5e3795764317baa9f"
 
       define_method(:install) do
         bin.install "bin/kflex"
@@ -28,15 +28,15 @@ class Kflex < Formula
 
   on_linux do
     if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://github.com/kubestellar/kubeflex/releases/download/v0.9.7/kubeflex_0.9.7_linux_amd64.tar.gz"
-      sha256 "5574f93c439a2bd944b2949cf64348af13f5f2223a191e0b9aeacd14549153d0"
+      url "https://github.com/kubestellar/kubeflex/releases/download/v0.9.8/kubeflex_0.9.8_linux_amd64.tar.gz"
+      sha256 "f45526f6e9f655387b8d69978878cd78c7ce03f177306483a6ca9b82390477de"
       define_method(:install) do
         bin.install "bin/kflex"
       end
     end
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://github.com/kubestellar/kubeflex/releases/download/v0.9.7/kubeflex_0.9.7_linux_arm64.tar.gz"
-      sha256 "9e7979c396b585643409847b6194411d25a28febbd103b36dba2f435f884d9a4"
+      url "https://github.com/kubestellar/kubeflex/releases/download/v0.9.8/kubeflex_0.9.8_linux_arm64.tar.gz"
+      sha256 "e930632b7e4e8f212dad9b5b3e565ba89c4f66858c77afefac0d0d3740647dcf"
       define_method(:install) do
         bin.install "bin/kflex"
       end
