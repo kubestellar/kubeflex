@@ -52,12 +52,12 @@ type PostCreateHookReconciler interface {
 // internal/controller/controlplane_controller.go Reconcile acts
 // as a reconciler factory according to a controlplane type
 type ControlPlaneReconciler interface {
-	// Reconcile is part of the main kubernetes reconciliation loop which aims to
-	// move the current state of the cluster closer to the desired state.
+	// Reconcile is part of the main kubernetes reconciliation loop which aims
+	// to move the current state of the cluster closer to the desired state.
 	Reconcile(context.Context, *tenancyv1alpha1.ControlPlane) (ctrl.Result, error)
 }
 
-// BaseReconciler provide common reconcilers used by other reconcilers
+// BaseReconciler provides common reconcilers used by other reconcilers.
 type BaseReconciler struct {
 	client.Client
 	Scheme        *runtime.Scheme
@@ -68,19 +68,20 @@ type BaseReconciler struct {
 }
 
 type SharedConfig struct {
-	ExternalPort  int
-	Domain        string
-	HostContainer string
-	IsOpenShift   bool
-	ExternalURL   string
+	ExternalPort            int
+	Domain                  string
+	HostContainer           string
+	IsOpenShift             bool
+	ExternalURL             string
+	APIServerIngressEnabled bool
 }
 
-// Reconcile update syncing status to success
+// Reconcile updates syncing status to success.
 func (r *BaseReconciler) Reconcile(ctx context.Context, hcp *tenancyv1alpha1.ControlPlane) (ctrl.Result, error) {
 	return r.UpdateStatusForSyncingSuccess(ctx, hcp)
 }
 
-// UpdateStatusForSyncingError change EventRecorder and ControlPlane Status to sync failed
+// UpdateStatusForSyncingError changes EventRecorder and ControlPlane Status to sync failed.
 func (r *BaseReconciler) UpdateStatusForSyncingError(ctx context.Context, hcp *tenancyv1alpha1.ControlPlane, result ctrl.Result, err error) (ctrl.Result, error) {
 	log := clog.FromContext(ctx)
 	if r.EventRecorder != nil {
@@ -94,14 +95,14 @@ func (r *BaseReconciler) UpdateStatusForSyncingError(ctx context.Context, hcp *t
 	}
 	if errors.Is(err, ErrPostCreateHookNotFound) {
 		log.Info("Requeuing to retry updating status for syncing error", "newResourceVersion", hcp.ResourceVersion)
-		// Requeue after 10 seconds, don't mark as failed
+		// Requeue after 10 seconds, don't mark as failed.
 		return ctrl.Result{RequeueAfter: 10 * time.Second}, nil
 	}
 	log.Info("update status for syncing error is done", "newResourceVersion", hcp.ResourceVersion)
 	return result, err
 }
 
-// UpdateStatusForSyncingSuccess change EventRecorder and ControlPlane Status to success
+// UpdateStatusForSyncingSuccess changes EventRecorder and ControlPlane Status to success.
 func (r *BaseReconciler) UpdateStatusForSyncingSuccess(ctx context.Context, hcp *tenancyv1alpha1.ControlPlane) (ctrl.Result, error) {
 	log := clog.FromContext(ctx)
 	if r.EventRecorder != nil {
@@ -124,27 +125,40 @@ func (r *BaseReconciler) GetConfig(ctx context.Context) (*SharedConfig, error) {
 			Namespace: util.SystemNamespace,
 		},
 	}
-	err := r.Client.Get(context.TODO(), client.ObjectKeyFromObject(cmap), cmap, &client.GetOptions{})
+	err := r.Client.Get(ctx, client.ObjectKeyFromObject(cmap), cmap, &client.GetOptions{})
 	if err != nil {
 		return nil, err
 	}
+
 	port, err := strconv.Atoi(cmap.Data["externalPort"])
 	if err != nil {
 		return nil, err
 	}
+
 	isOpenShift, err := strconv.ParseBool(cmap.Data["isOpenShift"])
 	if err != nil {
 		return nil, err
 	}
+
+	// Default to enabled for compatibility with existing installations.
+	apiServerIngressEnabled := true
+	if value, ok := cmap.Data["apiServerIngressEnabled"]; ok && value != "" {
+		apiServerIngressEnabled, err = strconv.ParseBool(value)
+		if err != nil {
+			return nil, fmt.Errorf("invalid apiServerIngressEnabled value: %w", err)
+		}
+	}
+
 	return &SharedConfig{
-		Domain:        cmap.Data["domain"],
-		HostContainer: cmap.Data["hostContainer"],
-		ExternalPort:  port,
-		IsOpenShift:   isOpenShift,
+		Domain:                  cmap.Data["domain"],
+		HostContainer:           cmap.Data["hostContainer"],
+		ExternalPort:            port,
+		IsOpenShift:             isOpenShift,
+		APIServerIngressEnabled: apiServerIngressEnabled,
 	}, nil
 }
 
-// UpdateStatusWithSecretRef change hcp.Status.SecretRef
+// UpdateStatusWithSecretRef changes hcp.Status.SecretRef.
 func (r *BaseReconciler) UpdateStatusWithSecretRef(hcp *tenancyv1alpha1.ControlPlane, secretName, key, inClusterKey string) {
 	namespace := util.GenerateNamespaceFromControlPlaneName(hcp.Name)
 	hcp.Status.SecretRef = &tenancyv1alpha1.SecretReference{

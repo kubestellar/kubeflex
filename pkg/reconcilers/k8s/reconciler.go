@@ -80,7 +80,12 @@ func (r *K8sReconciler) Reconcile(ctx context.Context, hcp *v1alpha1.ControlPlan
 			return ctrl.Result{RequeueAfter: 3 * time.Second}, nil
 		}
 	} else {
-		if err = r.ReconcileAPIServerIngress(ctx, hcp, "", shared.DefaultPort, cfg.Domain); err != nil {
+		if cfg.APIServerIngressEnabled {
+			err = r.ReconcileAPIServerIngress(ctx, hcp, "", shared.DefaultPort, cfg.Domain)
+		} else {
+			err = r.DeleteAPIServerIngress(ctx, hcp)
+		}
+		if err != nil {
 			return r.UpdateStatusForSyncingError(ctx, hcp, ctrl.Result{}, err)
 		}
 	}

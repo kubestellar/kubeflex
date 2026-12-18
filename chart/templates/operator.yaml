@@ -518,6 +518,7 @@ data:
   externalPort: '{{ .Values.externalPort }}'
   hostContainer: '{{ .Values.hostContainer }}'
   isOpenShift: '{{ .Values.isOpenShift }}'
+  apiServerIngressEnabled: '{{ .Values.apiServerIngress.enabled }}'
 kind: ConfigMap
 metadata:
   name: kubeflex-config
