@@ -1,3 +1,4 @@
+
 /*
 Package k3s
 
@@ -7,7 +8,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
 You may obtain a copy of the License at
 
-	http://www.apache.org/licenses/LICENSE-2.0
+    http://www.apache.org/licenses/LICENSE-2.0
 
 Unless required by applicable law or agreed to in writing, software
 distributed under the License is distributed on an "AS IS" BASIS,
@@ -15,6 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */
+
 package k3s
 
 import (
@@ -26,6 +28,7 @@ import (
 
 	tenancyv1alpha1 "github.com/kubestellar/kubeflex/api/v1alpha1"
 	"github.com/kubestellar/kubeflex/pkg/reconcilers/shared"
+	"github.com/kubestellar/kubeflex/pkg/util"
 
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -79,7 +82,6 @@ func (r *Ingress) Prepare(ctx context.Context, hcp *tenancyv1alpha1.ControlPlane
 			Rules: []networkingv1.IngressRule{
 				{
 					Host: fmt.Sprintf("%s.%s", hcp.Name, cfg.Domain),
-
 					IngressRuleValue: networkingv1.IngressRuleValue{
 						HTTP: &networkingv1.HTTPIngressRuleValue{
 							Paths: []networkingv1.HTTPIngressPath{
@@ -109,28 +111,74 @@ func (r *Ingress) Prepare(ctx context.Context, hcp *tenancyv1alpha1.ControlPlane
 // Reconcile the ingress
 func (r *Ingress) Reconcile(ctx context.Context, hcp *tenancyv1alpha1.ControlPlane) (ctrl.Result, error) {
 	log := clog.FromContext(ctx)
+
+	cfg, err := r.BaseReconciler.GetConfig(ctx)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+
+	if !cfg.APIServerIngressEnabled {
+		ingress := &networkingv1.Ingress{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      hcp.Name,
+				Namespace: ComputeSystemNamespaceName(hcp.Name),
+			},
+		}
+
+		err := r.Client.Get(ctx, client.ObjectKeyFromObject(ingress), ingress)
+		if apierrors.IsNotFound(err) {
+			return ctrl.Result{}, nil
+		}
+		if err != nil {
+			if util.IsTransientError(err) {
+				return ctrl.Result{}, err
+			}
+			return ctrl.Result{}, fmt.Errorf("failed to get k3s ingress: %w", err)
+		}
+
+		if !metav1.IsControlledBy(ingress, hcp) {
+			return ctrl.Result{}, nil
+		}
+
+		if err := r.Client.Delete(ctx, ingress); err != nil && !apierrors.IsNotFound(err) {
+			if util.IsTransientError(err) {
+				return ctrl.Result{}, err
+			}
+			return ctrl.Result{}, fmt.Errorf("failed to delete k3s ingress: %w", err)
+		}
+
+		log.Info("deleted k3s ingress because API-server ingress is disabled")
+		return ctrl.Result{}, nil
+	}
+
 	if err := r.Prepare(ctx, hcp); err != nil {
 		return ctrl.Result{}, err
 	}
+
 	log.Info("reconciling k3s ingress")
-	err := r.Client.Get(ctx, client.ObjectKeyFromObject(r.Object), r.Object)
+
+	err = r.Client.Get(ctx, client.ObjectKeyFromObject(r.Object), r.Object)
 	switch {
 	case err == nil:
 		log.Info("k3s ingress is already created", "ingress", r.Object.Name)
+
 	case apierrors.IsNotFound(err):
-		log.Error(err, "k3s ingress failed to be fetched")
-		if err = controllerutil.SetControllerReference(hcp, r.Object, r.Scheme); err != nil {
-			log.Error(err, "failed to set controller reference on ingress")
+		if err := controllerutil.SetControllerReference(hcp, r.Object, r.Scheme); err != nil {
 			return ctrl.Result{}, err
 		}
-		// Create new ingress on the cluster
-		if err = r.Client.Create(ctx, r.Object); err != nil {
-			log.Error(err, "failed to create k3s ingress on the cluster")
+
+		if err := r.Client.Create(ctx, r.Object); err != nil {
+			return ctrl.Result{}, fmt.Errorf("failed to create k3s ingress: %w", err)
 		}
+
 		log.Info("k3s ingress is successfully created")
+
 	default:
-		log.Error(err, "k3s ingress reconcile has failed")
-		return ctrl.Result{}, err
+		if util.IsTransientError(err) {
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{}, fmt.Errorf("k3s ingress reconcile has failed: %w", err)
 	}
+
 	return ctrl.Result{}, nil
 }

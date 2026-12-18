@@ -1,3 +1,4 @@
+
 /*
 Copyright 2023 The KubeStellar Authors.
 
@@ -46,7 +47,6 @@ func (r *BaseReconciler) ReconcileAPIServerIngress(ctx context.Context, hcp *ten
 		svcName = hcp.Name
 	}
 
-	// lookup ingress
 	ingress := &networkingv1.Ingress{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      hcp.Name,
@@ -63,16 +63,17 @@ func (r *BaseReconciler) ReconcileAPIServerIngress(ctx context.Context, hcp *ten
 			}
 			if err = r.Client.Create(ctx, ingress, &client.CreateOptions{}); err != nil {
 				if util.IsTransientError(err) {
-					return err // Retry transient errors
+					return err
 				}
 				return fmt.Errorf("failed to create ingress: %w", err)
 			}
 		} else if util.IsTransientError(err) {
-			return err // Retry transient errors
+			return err
 		} else {
 			return fmt.Errorf("failed to get ingress: %w", err)
 		}
 	}
+
 	return nil
 }
 
@@ -116,4 +117,37 @@ func generateAPIServerIngress(name, svcName, namespace string, svcPort int, doma
 			},
 		},
 	}
+}
+
+func (r *BaseReconciler) DeleteAPIServerIngress(ctx context.Context, hcp *tenancyv1alpha1.ControlPlane) error {
+	ingress := &networkingv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      hcp.Name,
+			Namespace: util.GenerateNamespaceFromControlPlaneName(hcp.Name),
+		},
+	}
+
+	err := r.Client.Get(ctx, client.ObjectKeyFromObject(ingress), ingress)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		if util.IsTransientError(err) {
+			return err
+		}
+		return fmt.Errorf("failed to get ingress for deletion: %w", err)
+	}
+
+	if !metav1.IsControlledBy(ingress, hcp) {
+		return nil
+	}
+
+	if err := r.Client.Delete(ctx, ingress); err != nil && !apierrors.IsNotFound(err) {
+		if util.IsTransientError(err) {
+			return err
+		}
+		return fmt.Errorf("failed to delete ingress: %w", err)
+	}
+
+	return nil
 }

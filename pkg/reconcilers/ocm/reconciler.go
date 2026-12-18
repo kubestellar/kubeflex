@@ -85,7 +85,12 @@ func (r *OCMReconciler) Reconcile(ctx context.Context, hcp *tenancyv1alpha1.Cont
 		}
 		cfg.ExternalURL = routeURL
 	} else {
-		if err := r.ReconcileAPIServerIngress(ctx, hcp, ServiceName, shared.DefaultPort, cfg.Domain); err != nil {
+		if cfg.APIServerIngressEnabled {
+			err = r.ReconcileAPIServerIngress(ctx, hcp, ServiceName, shared.DefaultPort, cfg.Domain)
+		} else {
+			err = r.DeleteAPIServerIngress(ctx, hcp)
+		}
+		if err != nil {
 			return r.UpdateStatusForSyncingError(ctx, hcp, ctrl.Result{}, err)
 		}
 	}
