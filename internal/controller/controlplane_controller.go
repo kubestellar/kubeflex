@@ -134,9 +134,17 @@ func (r *ControlPlaneReconciler) Reconcile(ctx context.Context, req ctrl.Request
 				return ctrl.Result{}, err
 			}
 
+			// The cache can lag behind an earlier removal of the finalizer, in which case the object may already be gone.
+			// Patch rather than Update because apiservers before Kubernetes 1.34 respond to
+			// an Update of a deleted object with a Conflict instead of NotFound.
+			patch := client.MergeFromWithOptions(hcp.DeepCopy(), client.MergeFromWithOptimisticLock{})
 			controllerutil.RemoveFinalizer(hcp, kfFinalizer)
 			reqUID, reqRV := hcp.UID, hcp.ResourceVersion
-			err := r.Update(ctx, hcp)
+			err := r.Patch(ctx, hcp, patch)
+			if apierrors.IsNotFound(err) {
+				log.V(3).Info("ControlPlane is already gone")
+				return ctrl.Result{}, nil
+			}
 			if err != nil {
 				return ctrl.Result{}, fmt.Errorf("failed to remove finalizer (cp.UID=%q, cp.ResourceVersion=%s): %w", reqUID, reqRV, err)
 			}
