@@ -138,7 +138,7 @@ func AssignControlPlaneToContext(kconf *clientcmdapi.Config, cpName string, ctxN
 		if parsed, err = kflexConfig.ParseToKubeconfigExtensions(); err != nil {
 			return fmt.Errorf("error while assigning control plane to context: %v", err)
 		}
-		ctx.Extensions = parsed
+		ctx.Extensions = mergeExtensions(ctx.Extensions, parsed)
 		return nil
 	}
 	return fmt.Errorf("error context %s does not exist in config", ctxName)
@@ -299,15 +299,29 @@ func SetHostingClusterContext(kconf *clientcmdapi.Config, ctxName *string) error
 	kflexConfig.Extensions.HostingClusterContextName = hostingContext
 	kflexContextConfig.Extensions.IsHostingClusterContext = strconv.FormatBool(true)
 	// Updating kubeconfig extensions with values
-	kconf.Extensions, err = kflexConfig.ParseToKubeconfigExtensions()
+	parsed, err := kflexConfig.ParseToKubeconfigExtensions()
 	if err != nil {
 		return fmt.Errorf("error while setting hosting cluster context to extensions: %v", err)
 	}
-	kconf.Contexts[hostingContext].Extensions, err = kflexContextConfig.ParseToKubeconfigExtensions()
+	kconf.Extensions = mergeExtensions(kconf.Extensions, parsed)
+	parsed, err = kflexContextConfig.ParseToKubeconfigExtensions()
 	if err != nil {
 		return fmt.Errorf("error while setting hosting cluster context to context extensions: %v", err)
 	}
+	kconf.Contexts[hostingContext].Extensions = mergeExtensions(kconf.Contexts[hostingContext].Extensions, parsed)
 	return nil
+}
+
+// mergeExtensions copies the entries of src into dst and returns dst, so that
+// extensions written by other tools are kept when the kubeflex one is updated.
+func mergeExtensions(dst, src map[string]runtime.Object) map[string]runtime.Object {
+	if dst == nil {
+		dst = make(map[string]runtime.Object, len(src))
+	}
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
 }
 
 // TODO: the signature is confusing. It switches context but expect controlPlane name as parameter
