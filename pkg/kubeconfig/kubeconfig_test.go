@@ -8,6 +8,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	k8s_fake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/tools/clientcmd/api"
 )
@@ -65,6 +66,38 @@ func TestAssignControlPlaneToContext_Negative_ContextDoesNotExist(t *testing.T) 
 	err := AssignControlPlaneToContext(kconf, cpName, ctxName)
 	if err == nil {
 		t.Fatalf("expected error for nonexistent context, got nil")
+	}
+}
+
+func TestKubeflexExtensionsKeepOtherExtensions(t *testing.T) {
+	ctxName := "test-context"
+	otherKey := "other-tool"
+	kconf := setupTestKubeconfigWithContext(ctxName)
+	defer teardownTestKubeconfig(kconf, ctxName)
+	kconf.CurrentContext = ctxName
+	kconf.Extensions[otherKey] = &runtime.Unknown{Raw: []byte(`{"foo":"bar"}`)}
+	kconf.Contexts[ctxName].Extensions = map[string]runtime.Object{
+		otherKey: &runtime.Unknown{Raw: []byte(`{"foo":"baz"}`)},
+	}
+
+	if err := SetHostingClusterContext(kconf, nil); err != nil {
+		t.Fatalf("expected no error setting hosting cluster context, got: %v", err)
+	}
+	if err := AssignControlPlaneToContext(kconf, "test-controlplane", ctxName); err != nil {
+		t.Fatalf("expected no error assigning control plane, got: %v", err)
+	}
+
+	if _, ok := kconf.Extensions[ExtensionKubeflexKey]; !ok {
+		t.Errorf("expected kubeflex extension to be set in kubeconfig")
+	}
+	if _, ok := kconf.Extensions[otherKey]; !ok {
+		t.Errorf("expected kubeconfig extension %q to be kept, got %v", otherKey, kconf.Extensions)
+	}
+	if _, ok := kconf.Contexts[ctxName].Extensions[ExtensionKubeflexKey]; !ok {
+		t.Errorf("expected kubeflex extension to be set in context")
+	}
+	if _, ok := kconf.Contexts[ctxName].Extensions[otherKey]; !ok {
+		t.Errorf("expected context extension %q to be kept, got %v", otherKey, kconf.Contexts[ctxName].Extensions)
 	}
 }
 
